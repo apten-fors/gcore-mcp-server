@@ -84,6 +84,7 @@ The system includes several predefined toolsets for common workflows:
 - **`networks`**: Network and security management
 - **`baremetal`**: Bare metal server operations
 - **`gpu_baremetal`**: GPU cluster management
+- **`k8s`**: Managed Kubernetes cluster operations
 - **`ai_ml`**: AI/ML inference services
 - **`billing`**: Cost reports and billing information
 - **`cleanup`**: Deletion and cleanup operations

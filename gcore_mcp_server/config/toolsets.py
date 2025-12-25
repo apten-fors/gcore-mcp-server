@@ -104,6 +104,8 @@ def get_raw_toolsets() -> dict[str, list[str]]:
             "cloud.gpu_baremetal_clusters.images.delete",
             "cloud.instances.delete",
             "cloud.instances.images.delete",
+            "cloud.k8s.clusters.delete",
+            "cloud.k8s.clusters.pools.delete",
         ],
         "list": [
             "cloud.instances.list",
@@ -118,6 +120,35 @@ def get_raw_toolsets() -> dict[str, list[str]]:
             "cloud.networks.list",
             "cloud.networks.subnets.list",
             "cloud.networks.routers.list",
+            "cloud.k8s.clusters.list",
+            "cloud.k8s.clusters.pools.list",
+            "cloud.k8s.flavors.list",
+        ],
+        "k8s": [
+            # Kubernetes Clusters
+            "cloud.k8s.clusters.create",
+            "cloud.k8s.clusters.list",
+            "cloud.k8s.clusters.get",
+            "cloud.k8s.clusters.update",
+            "cloud.k8s.clusters.delete",
+            "cloud.k8s.clusters.upgrade",
+            "cloud.k8s.clusters.get_certificate",
+            "cloud.k8s.clusters.get_kubeconfig",
+            "cloud.k8s.clusters.list_versions_for_upgrade",
+            # Kubernetes Cluster Pools
+            "cloud.k8s.clusters.pools.create",
+            "cloud.k8s.clusters.pools.list",
+            "cloud.k8s.clusters.pools.get",
+            "cloud.k8s.clusters.pools.update",
+            "cloud.k8s.clusters.pools.delete",
+            "cloud.k8s.clusters.pools.resize",
+            "cloud.k8s.clusters.pools.check_quota",
+            # Kubernetes Pool Nodes
+            "cloud.k8s.clusters.pools.nodes.list",
+            # Kubernetes Cluster Nodes
+            "cloud.k8s.clusters.nodes.list",
+            # Kubernetes Flavors
+            "cloud.k8s.flavors.list",
         ],
     }
 
