@@ -384,3 +384,267 @@ class TestE2ESmoke:
         list_args = [arg for arg in args if arg is not type(None)]
         assert len(list_args) == 1
         assert get_origin(list_args[0]) is list
+
+
+class TestK8sToolsetE2E:
+    """E2E smoke tests for the Kubernetes (k8s) toolset."""
+
+    def setup_method(self):
+        """Set up each test by clearing the inspection cache."""
+        clear_inspection_cache()
+
+    def test_k8s_toolset_exists(self):
+        """Test that the k8s toolset is defined and contains expected tools."""
+        from gcore_mcp_server.config.toolsets import TOOLSETS, get_raw_toolsets
+
+        # Verify k8s toolset exists
+        assert "k8s" in TOOLSETS, "k8s toolset should be defined in TOOLSETS"
+
+        # Get raw (unshortened) toolset
+        raw_toolsets = get_raw_toolsets()
+        assert "k8s" in raw_toolsets, "k8s should be in raw toolsets"
+
+        k8s_tools = raw_toolsets["k8s"]
+
+        # Verify essential k8s methods are present
+        expected_methods = [
+            "cloud.k8s.clusters.create",
+            "cloud.k8s.clusters.list",
+            "cloud.k8s.clusters.get",
+            "cloud.k8s.clusters.delete",
+            "cloud.k8s.clusters.get_kubeconfig",
+            "cloud.k8s.clusters.pools.create",
+            "cloud.k8s.clusters.pools.list",
+            "cloud.k8s.flavors.list",
+        ]
+
+        for method in expected_methods:
+            assert method in k8s_tools, f"Expected {method} in k8s toolset"
+
+    def test_k8s_methods_discoverable_in_sdk(self):
+        """Test that k8s methods can be discovered from the Gcore SDK."""
+        client = Gcore(api_key="test-key")
+
+        # Verify k8s resource exists in SDK
+        assert hasattr(client.cloud, "k8s"), "Gcore SDK should have cloud.k8s resource"
+
+        k8s = client.cloud.k8s
+        assert k8s is not None, "k8s resource should not be None"
+
+        # Verify clusters sub-resource exists
+        assert hasattr(k8s, "clusters"), "k8s should have clusters sub-resource"
+        assert hasattr(k8s, "flavors"), "k8s should have flavors sub-resource"
+
+        clusters = k8s.clusters
+        assert clusters is not None, "clusters resource should not be None"
+
+        # Verify key methods exist on clusters
+        expected_cluster_methods = [
+            "create",
+            "list",
+            "get",
+            "delete",
+            "update",
+            "upgrade",
+            "get_kubeconfig",
+            "get_certificate",
+        ]
+
+        for method_name in expected_cluster_methods:
+            assert hasattr(clusters, method_name), (
+                f"clusters should have {method_name} method"
+            )
+            assert callable(getattr(clusters, method_name)), (
+                f"clusters.{method_name} should be callable"
+            )
+
+        # Verify pools sub-resource exists
+        assert hasattr(clusters, "pools"), "clusters should have pools sub-resource"
+
+        pools = clusters.pools
+        expected_pool_methods = ["create", "list", "get", "delete", "update", "resize"]
+
+        for method_name in expected_pool_methods:
+            assert hasattr(pools, method_name), f"pools should have {method_name} method"
+            assert callable(getattr(pools, method_name)), (
+                f"pools.{method_name} should be callable"
+            )
+
+    def test_k8s_methods_in_iter_sdk_methods(self):
+        """Test that k8s methods are included in iter_sdk_methods output."""
+        client = Gcore(api_key="test-key")
+
+        methods = list(iter_sdk_methods(client))
+        method_names = [name for name, _ in methods]
+
+        # Verify some k8s methods are discovered
+        k8s_methods = [name for name in method_names if "k8s" in name]
+        assert len(k8s_methods) > 0, "Should discover at least some k8s methods"
+
+        # Verify key methods are present
+        assert any("k8s.clusters.create" in name for name in k8s_methods), (
+            "Should find k8s.clusters.create"
+        )
+        assert any("k8s.clusters.list" in name for name in k8s_methods), (
+            "Should find k8s.clusters.list"
+        )
+        assert any("k8s.flavors.list" in name for name in k8s_methods), (
+            "Should find k8s.flavors.list"
+        )
+
+    def test_k8s_wrapper_generation(self):
+        """Test that wrappers can be generated for k8s methods."""
+        client = Gcore(api_key="test-key")
+
+        # Find k8s.clusters.list method
+        method = None
+        full_name = None
+        for name, sdk_method in iter_sdk_methods(client):
+            if "k8s.clusters.list" in name and "pools" not in name:
+                method = sdk_method
+                full_name = name
+                break
+
+        assert method is not None, "Should find k8s.clusters.list method"
+        assert full_name is not None, "Should have full method name"
+
+        # Create wrapper
+        wrapper = make_wrapper(method, full_name, False, False)
+        assert wrapper is not None, "Wrapper should be created"
+        assert callable(wrapper), "Wrapper should be callable"
+
+        # Wrapper should have annotations
+        assert hasattr(wrapper, "__annotations__"), "Wrapper should have annotations"
+
+    def test_k8s_clusters_create_schema(self):
+        """Test that k8s.clusters.create generates proper schema."""
+        client = Gcore(api_key="test-key")
+
+        # Find k8s.clusters.create method
+        method = None
+        for name, sdk_method in iter_sdk_methods(client):
+            if "k8s.clusters.create" in name and "pools" not in name:
+                method = sdk_method
+                break
+
+        assert method is not None, "Should find k8s.clusters.create method"
+
+        # Create wrapper
+        wrapper = make_wrapper(method, "cloud.k8s.clusters.create", False, False)
+
+        # Check annotations for expected parameters
+        annotations = wrapper.__annotations__
+
+        # Key parameters that should be present
+        expected_params = ["name", "version", "keypair"]
+        for param in expected_params:
+            assert param in annotations, (
+                f"Expected {param} in k8s.clusters.create annotations"
+            )
+
+        # Create FastMCP tool and check it doesn't raise
+        tool = Tool.from_function(
+            wrapper, name="test_k8s_create", description="Test k8s create"
+        )
+        mcp_tool = tool.to_mcp_tool()
+        schema = mcp_tool.model_dump()
+
+        # Basic schema validation
+        assert "inputSchema" in schema, "Tool should have inputSchema"
+        assert "properties" in schema["inputSchema"], "Schema should have properties"
+
+    def test_k8s_get_kubeconfig_schema(self):
+        """Test that k8s.clusters.get_kubeconfig generates proper schema."""
+        client = Gcore(api_key="test-key")
+
+        # Find get_kubeconfig method
+        method = None
+        for name, sdk_method in iter_sdk_methods(client):
+            if "get_kubeconfig" in name:
+                method = sdk_method
+                break
+
+        assert method is not None, "Should find get_kubeconfig method"
+
+        # Create wrapper
+        wrapper = make_wrapper(
+            method, "cloud.k8s.clusters.get_kubeconfig", False, False
+        )
+
+        # Check annotations - should require cluster_name
+        annotations = wrapper.__annotations__
+        assert "cluster_name" in annotations, (
+            "get_kubeconfig should require cluster_name"
+        )
+
+    def test_k8s_pools_methods_discoverable(self):
+        """Test that k8s pool management methods are discoverable."""
+        client = Gcore(api_key="test-key")
+
+        methods = list(iter_sdk_methods(client))
+        method_names = [name for name, _ in methods]
+
+        # Find pool-related methods
+        pool_methods = [name for name in method_names if "k8s" in name and "pools" in name]
+        assert len(pool_methods) > 0, "Should discover k8s pool methods"
+
+        # Key pool methods should be present
+        assert any("pools.create" in name for name in pool_methods), (
+            "Should find pools.create"
+        )
+        assert any("pools.list" in name for name in pool_methods), (
+            "Should find pools.list"
+        )
+        assert any("pools.delete" in name for name in pool_methods), (
+            "Should find pools.delete"
+        )
+
+    def test_k8s_in_cleanup_toolset(self):
+        """Test that k8s delete methods are included in cleanup toolset."""
+        from gcore_mcp_server.config.toolsets import get_raw_toolsets
+
+        raw_toolsets = get_raw_toolsets()
+        cleanup_tools = raw_toolsets.get("cleanup", [])
+
+        assert "cloud.k8s.clusters.delete" in cleanup_tools, (
+            "k8s.clusters.delete should be in cleanup toolset"
+        )
+        assert "cloud.k8s.clusters.pools.delete" in cleanup_tools, (
+            "k8s.clusters.pools.delete should be in cleanup toolset"
+        )
+
+    def test_k8s_in_list_toolset(self):
+        """Test that k8s list methods are included in list toolset."""
+        from gcore_mcp_server.config.toolsets import get_raw_toolsets
+
+        raw_toolsets = get_raw_toolsets()
+        list_tools = raw_toolsets.get("list", [])
+
+        assert "cloud.k8s.clusters.list" in list_tools, (
+            "k8s.clusters.list should be in list toolset"
+        )
+        assert "cloud.k8s.clusters.pools.list" in list_tools, (
+            "k8s.clusters.pools.list should be in list toolset"
+        )
+        assert "cloud.k8s.flavors.list" in list_tools, (
+            "k8s.flavors.list should be in list toolset"
+        )
+
+    def test_k8s_tool_name_shortening(self):
+        """Test that k8s tool names are properly shortened."""
+        test_names = [
+            "cloud.k8s.clusters.create",
+            "cloud.k8s.clusters.pools.list",
+            "cloud.k8s.clusters.pools.nodes.list",
+            "cloud.k8s.clusters.get_kubeconfig",
+        ]
+
+        for name in test_names:
+            short_name = generate_short_tool_name(name)
+            assert isinstance(short_name, str), f"Short name should be string for {name}"
+            assert len(short_name) <= 60, (
+                f"Short name should be ≤60 chars for {name}, got {len(short_name)}"
+            )
+            # Should still contain key identifiers
+            assert "k8s" in short_name, f"Short name should contain 'k8s' for {name}"
+
